@@ -1,0 +1,10 @@
+{
+  "command": "activate_term",
+  "expected_generation": 1,
+  "payload": {
+    "edition": 1,
+    "channel": "counter",
+    "from": "爆边",
+    "to": "箱角碎"
+  }
+}
