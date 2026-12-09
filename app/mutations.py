@@ -57,8 +57,9 @@ def operate(db, actor, command, payload, expected):
         from app.domain.contracts import DEMOS
         updated = [row[2] for row in rows_at_head(db)]
         policy = get(db, revision)
+        next_checksum = snapshot_digest(rows_at_head(db))
         for query, _ in DEMOS:
-            execute(query, updated, policy, context_for(actor, current, query))
+            execute(query, updated, policy, context_for(actor, current, query), next_checksum)
         current = publish(db, revision, expected, actor.name)
     response = object_value(result.get("response", {}), "operation response")
     dump(response)

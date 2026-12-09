@@ -1,4 +1,4 @@
-VERSION = 1
+VERSION = 2
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS documents (
@@ -76,6 +76,20 @@ CREATE TABLE IF NOT EXISTS responses (
     created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (impression, item, event)
 );
+CREATE TABLE IF NOT EXISTS intakes (
+    return_id TEXT PRIMARY KEY,
+    channel TEXT NOT NULL,
+    outcome TEXT NOT NULL CHECK(outcome IN ('coded','pending_packaging','unsupported')),
+    reason_code TEXT,
+    question TEXT,
+    generation INTEGER NOT NULL REFERENCES releases(generation),
+    dictionary_edition INTEGER NOT NULL,
+    iso_week TEXT NOT NULL,
+    received_on TEXT NOT NULL,
+    created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS intakes_week ON intakes(iso_week, channel, outcome);
+CREATE INDEX IF NOT EXISTS intakes_week_generation ON intakes(iso_week, generation);
 CREATE INDEX IF NOT EXISTS changes_by_document ON changes(document_id, change_no DESC);
 CREATE INDEX IF NOT EXISTS impression_actor ON impressions(actor, generation);
 CREATE INDEX IF NOT EXISTS journal_generation ON journal(generation, event DESC);

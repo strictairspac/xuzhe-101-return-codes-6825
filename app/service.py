@@ -1,4 +1,4 @@
-from app import deltas, feedback, inventory, journal, observability, policies, release_checks, releases
+from app import deltas, feedback, intake, inventory, journal, observability, policies, release_checks, releases
 from app.access import Actor
 from app.db import Store
 from app.domain.contracts import COMMANDS, DEMOS, OTHER_POLICY, POLICY, PROFILE, RECORDS
@@ -75,6 +75,21 @@ class CatalogService:
         actor.require("feedback")
         with self.store.transaction(write=True) as db:
             return feedback.record(db, actor.name, payload)
+
+    def register_intake(self, actor, entries):
+        actor.require("search")
+        with self.store.transaction(write=True) as db:
+            result = intake.register(db, actor, entries)
+            if result["registered"]:
+                journal.append(db, actor.name, "intake", None,
+                               {"registered": result["registered"],
+                                "duplicates": [row["return_id"] for row in result["duplicates"]]})
+            return result
+
+    def weekly_report(self, actor, week, generation=None):
+        actor.require("audit")
+        with self.store.transaction() as db:
+            return intake.weekly_report(db, week, generation)
 
     def edit(self, actor, action, body, key):
         actor.require("publish" if action in {"publish", "rollback"} else

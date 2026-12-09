@@ -1,0 +1,10 @@
+{
+  "intakes": [
+    {"return_id": "WEB-2026-0001", "received_on": "2026-12-07",
+     "query": {"text": "外箱裂角", "channel": "web"}},
+    {"return_id": "TEL-2026-0002", "received_on": "2026-12-07",
+     "query": {"text": "码不对", "channel": "phone"}},
+    {"return_id": "CTR-2026-0003", "received_on": "2026-12-08",
+     "query": {"text": "查无依据的陌生说法", "channel": "counter"}}
+  ]
+}

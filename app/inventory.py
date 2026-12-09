@@ -2,7 +2,7 @@ from dataclasses import dataclass
 import re
 
 from app.errors import BusinessError
-from app.jsoncodec import MAX_RECORDS, digest, dump, integer, load, object_value
+from app.jsoncodec import MAX_RECORDS, digest, digest_stream, dump, integer, load, object_value
 
 ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$")
 
@@ -70,4 +70,5 @@ def change_number(db):
 
 
 def snapshot_digest(records):
-    return digest([[key, sequence, body] for key, sequence, body in records])
+    # 逐片增量哈希，保持与 digest([[key, sequence, body], ...]) 完全相同的字节结果。
+    return digest_stream(dump([key, sequence, body]) for key, sequence, body in records)

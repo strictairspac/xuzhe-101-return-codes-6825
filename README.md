@@ -18,6 +18,9 @@ python3 -m app --actor demo-viewer --role viewer search examples/dirty-query.jso
 python3 -m app operate examples/operation.json --key sample-operation
 python3 -m app --actor demo-viewer --role viewer search examples/after-query.json
 python3 -m app deltas --limit 4
+python3 -m app --role viewer intake examples/intakes.json
+python3 -m app weekly-report 2026-W50
+python3 -I benchmarks/load_check.py --docs 2000
 python3 -m unittest
 ```
 
@@ -32,6 +35,18 @@ python3 -m unittest
 - 取样复核新词条的含义和原代码。
 - 发布负责人签发版本。
 - 仓库按最新路由接收包裹。
+
+### 接入三分类与覆盖率口径
+
+每条接入描述归入互斥的三类：`coded`（已给原因代码，可入库）、`pending_packaging`
+（包装追问，仓库暂不能入库）、`unsupported`（无依据）。周报按渠道统计全部接入并给出两种口径：
+
+- 严格口径（主覆盖率）：只有 `coded` 算已识别，包装追问不计入——因此题面 12000 条中
+  4800 条给码，主覆盖率是 40%，并非九成；
+- 宽口径：把包装追问也算作已识别或处理中，4800+3600 对应 70%，同样到不了九成。
+
+同一退货单只计一次：重试不新增，词典换版也保留它首次接入时的版本归因。性能与内存基准见
+[性能与内存基准](docs/performance.md)。
 
 ## HTTP 服务
 
@@ -65,6 +80,7 @@ app/                  Python 应用入口、命令和 HTTP 服务
   search.py           请求读取固定代次并分发给领域引擎
   mutations.py        在同一事务内执行领域操作和重新发布
   feedback.py        曝光与反馈登记
+  intake.py          接入三分类登记、按退货单去重与渠道周报（两种覆盖率口径）
   journal.py         幂等回执和审计事件
   domain/            本业务查询、写入规则与演示数据
     contracts.py    项目约定、演示数据和可用操作
@@ -72,8 +88,9 @@ app/                  Python 应用入口、命令和 HTTP 服务
     workflow.py     业务变更校验及生成记录变更
     terms.py         查询和写入共用的业务规则
 tests/               unittest 业务规则、并发、发布与端到端测试
-examples/            正常查询、异常查询和上线操作 JSON
-docs/                HTTP 合约和发布运行说明
+examples/            正常查询、异常查询、接入登记和上线操作 JSON
+benchmarks/          五万目录、48 并发的时延与内存基准（不进 unittest）
+docs/                HTTP 合约、发布运行说明和性能基准
 Dockerfile           固定到 Python 3.11.2 的基础镜像
 compose.yaml         API 服务和 SQLite 命名卷
 requirements.txt     空依赖清单

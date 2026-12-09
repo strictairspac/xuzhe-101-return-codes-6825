@@ -1,6 +1,9 @@
 from app.errors import BusinessError, Missing
 from app.jsoncodec import digest, dump, integer, load, object_value
 
+# 策略修订一经写入即不可变（新版另起 revision），可按 revision 缓存解析结果。
+_policy_cache = {}
+
 
 def stage(db, document, actor):
     policy = object_value(document, "policy")
@@ -12,15 +15,21 @@ def stage(db, document, actor):
         revision = row["revision"]
     else:
         revision = db.execute("INSERT INTO policies(body,author) VALUES (?,?)", (raw, actor)).lastrowid
+    _policy_cache[revision] = policy
     return {"revision": revision, "checksum": digest(policy)}
 
 
 def get(db, revision):
     integer(revision, "revision", 1)
+    cached = _policy_cache.get(revision)
+    if cached is not None:
+        return cached
     row = db.execute("SELECT body FROM policies WHERE revision=?", (revision,)).fetchone()
     if row is None:
         raise Missing("Policy revision does not exist")
-    return load(row["body"])
+    policy = load(row["body"])
+    _policy_cache[revision] = policy
+    return policy
 
 
 def inventory(db):

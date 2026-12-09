@@ -86,3 +86,26 @@ class PolicyTests(CatalogCase):
         with self.assertRaisesRegex(Conflict, "draft differs"):
             self.edit("operate", payload, "draft-conflict")
         self.assertEqual(self.catalog.status()["generation"], generation)
+
+    def test_failed_publish_keeps_old_generation_and_dictionary(self):
+        generation = self.seed()
+        actor = Actor("release-owner", "publisher")
+        # 上线前 counter 渠道没有“爆边”规则，该问法在旧版下无依据。
+        before = self.catalog.search(actor, {"text": "爆边", "channel": "counter"})
+        self.assertEqual(before["generation"], generation)
+        self.assertEqual(before["dictionary"], 1)
+        self.assertFalse(before["items"])
+        # 暂存一个会带来新版号的策略，但用必失败的严格校验去发布。
+        staged = self.edit("stage", {"policy": {**POLICY, "edition": 2, "marker": "kept-old"}}, "candidate")
+        failing = {"revision": staged["revision"], "expected_generation": generation,
+                   "require_match": True,
+                   "examples": [[{"text": "爆边", "channel": "counter"}, "RT-BREAK"]]}
+        with self.assertRaisesRegex(Conflict, "failed requested release checks"):
+            self.catalog.edit(actor, "publish", failing, "doomed-release")
+        # 发布失败：在线代次不变、旧词典（edition 1）继续生效，且没有新增发布行。
+        status = self.catalog.status()
+        self.assertEqual(status["generation"], generation)
+        after = self.catalog.search(actor, {"text": "爆边", "channel": "counter"})
+        self.assertEqual(after["generation"], generation)
+        self.assertEqual(after["dictionary"], 1)
+        self.assertEqual(self.catalog.info(actor)["releases"][0]["generation"], generation)

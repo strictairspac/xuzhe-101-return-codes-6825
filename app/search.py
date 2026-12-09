@@ -3,8 +3,7 @@ from app.domain.engine import evaluate
 from app.errors import BusinessError, Missing
 from app.jsoncodec import dump, object_value
 from app.policies import get
-from app.postings import lookup
-from app.releases import active, checked_snapshot
+from app.releases import active, live_snapshot
 
 
 def context_for(actor, current, query):
@@ -15,12 +14,12 @@ def context_for(actor, current, query):
     return context
 
 
-def execute(query, rows, policy, context):
+def execute(query, rows, policy, context, cache_key=None):
     query = object_value(query, "query")
     if sum(len(str(key)) for key in query) > 1500 or len(dump(query).encode("utf-8")) > 16000:
         raise BusinessError("Query exceeds its size limit")
     try:
-        result = object_value(evaluate(query, rows, policy, context), "result")
+        result = object_value(evaluate(query, rows, policy, context, cache_key), "result")
         items = result.get("items")
         if not isinstance(items, list) or any(not isinstance(item, dict) or
              not isinstance(item.get("id"), str) or not item["id"] for item in items):
@@ -36,18 +35,16 @@ def live_search(db, query, actor):
     current = active(db)
     if current is None:
         raise Missing("Publish a catalog before searching")
-    rows = checked_snapshot(db, current)
+    rows = live_snapshot(db, current)
     policy = get(db, current["revision"])
     context = context_for(actor, current, query)
-    label = query.get("text", "") or ""
-    if isinstance(label, str):
-        context["lexical_ids"] = lookup(db, current["generation"], label)
-    result = execute(query, [body for _, _, body in rows], policy, context)
+    result = execute(query, [body for _, _, body in rows], policy, context,
+                     cache_key=current["checksum"])
     return {**result, "generation": current["generation"], "revision": current["revision"],
             "snapshot": current["checksum"]}
 
 
-def validate_examples(rows, policy, actor, examples=None, current=None):
+def validate_examples(rows, policy, actor, examples=None, current=None, cache_key=None):
     current = current or {"revision": 0, "generation": 0}
     cases = examples if examples is not None else DEMOS
     if not isinstance(cases, (list, tuple)) or not 1 <= len(cases) <= 100:
@@ -60,7 +57,7 @@ def validate_examples(rows, policy, actor, examples=None, current=None):
         query = object_value(query, "example query")
         if expected is not None and not isinstance(expected, str):
             raise BusinessError("Expected item ID must be a string or null")
-        result = execute(query, rows, policy, context_for(actor, current, query))
+        result = execute(query, rows, policy, context_for(actor, current, query), cache_key)
         actual = result["items"][0]["id"] if result["items"] else None
         output.append({"expected": expected, "actual": actual, "pass": actual == expected})
     return {"matched": sum(row["pass"] for row in output), "total": len(output), "cases": output}

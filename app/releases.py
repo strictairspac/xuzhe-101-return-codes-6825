@@ -1,13 +1,42 @@
+from threading import Lock
+
 from app.errors import Conflict, Missing
 from app.inventory import change_number, rows_at_head, snapshot_digest
 from app.jsoncodec import dump, integer, load
 from app.policies import get
 from app.postings import build
 
+# 已发布代次的文档快照不可变；按 (generation, checksum) 缓存解析结果，
+# 让在线查询不必每条都把整代快照反序列化一遍，目录放大后时延保持平稳。
+_SNAPSHOT_CACHE_LIMIT = 6
+_snapshot_cache = {}
+_snapshot_order = []
+_snapshot_lock = Lock()
+
 
 def active(db):
     row = db.execute("SELECT releases.* FROM releases JOIN live USING(generation)").fetchone()
     return dict(row) if row else None
+
+
+def _cached_materialized(db, generation, checksum):
+    key = (generation, checksum)
+    with _snapshot_lock:
+        cached = _snapshot_cache.get(key)
+        if cached is not None:
+            _snapshot_order.remove(key)
+            _snapshot_order.append(key)
+            # 入库前已按 checksum 校验过；已发布代次不可变，命中即可信，省去整代重算。
+            return cached
+    rows = materialized(db, generation)
+    if snapshot_digest(rows) != checksum:
+        raise Conflict("Published snapshot does not match its checksum")
+    with _snapshot_lock:
+        _snapshot_cache[key] = rows
+        _snapshot_order.append(key)
+        while len(_snapshot_order) > _SNAPSHOT_CACHE_LIMIT:
+            _snapshot_cache.pop(_snapshot_order.pop(0), None)
+    return rows
 
 
 def require_generation(db, expected):
@@ -37,10 +66,16 @@ def materialized(db, generation):
 
 
 def checked_snapshot(db, release):
+    # 显式校验路径：每次都重新装载并比对 checksum，能发现存储被篡改。
     rows = materialized(db, release["generation"])
     if snapshot_digest(rows) != release["checksum"]:
         raise Conflict("Published snapshot does not match its checksum")
     return rows
+
+
+def live_snapshot(db, release):
+    # 在线搜索热路径：已发布代次不可变，首次装载校验后缓存，命中即复用。
+    return _cached_materialized(db, release["generation"], release["checksum"])
 
 
 def publish(db, revision, expected, actor, reason="publish", target=None):
@@ -65,7 +100,7 @@ def publish(db, revision, expected, actor, reason="publish", target=None):
         (revision, previous["generation"] if previous else None, high_water, signature, reason, actor)
     ).lastrowid
     db.executemany("INSERT INTO release_documents VALUES (?,?,?,?)",
-                   [(generation, key, sequence, dump(body)) for key, sequence, body in records])
+                   ((generation, key, sequence, dump(body)) for key, sequence, body in records))
     build(db, generation, previous["generation"] if previous else None, records)
     db.execute("INSERT INTO live VALUES (1,?) ON CONFLICT(singleton) DO UPDATE SET generation=excluded.generation",
                (generation,))

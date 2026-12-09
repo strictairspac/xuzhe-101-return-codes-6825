@@ -18,7 +18,8 @@ def _snapshot(db):
 def _draft(actor, generation, revision, policy, snapshot, examples):
     rows, high_water, checksum = snapshot
     report = validate_examples(rows, policy, actor, examples,
-                               {"revision": revision, "generation": generation})
+                               {"revision": revision, "generation": generation},
+                               cache_key=checksum)
     signature = digest({"policy": policy, "revision": revision, "generation": generation,
                         "high_water": high_water, "checksum": checksum,
                         "examples": examples if examples is not None else DEMOS, "checks": report["cases"]})

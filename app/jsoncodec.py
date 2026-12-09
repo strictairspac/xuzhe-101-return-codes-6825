@@ -19,6 +19,18 @@ def digest(value):
     return hashlib.sha256(dump(value).encode("utf-8")).hexdigest()
 
 
+def digest_stream(pieces):
+    # 与 digest([...]) 字节一致，但逐片喂给哈希器，避免大列表在内存里整体物化。
+    hasher = hashlib.sha256()
+    hasher.update(b"[")
+    for index, piece in enumerate(pieces):
+        if index:
+            hasher.update(b",")
+        hasher.update(piece.encode("utf-8"))
+    hasher.update(b"]")
+    return hasher.hexdigest()
+
+
 def unique_keys(pairs):
     result = {}
     for key, value in pairs:

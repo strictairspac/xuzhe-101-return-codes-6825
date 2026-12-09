@@ -97,6 +97,23 @@
       ]
     },
     {
+      "name": "接入登记、去重与渠道周报",
+      "paths": [
+        "app/intake.py",
+        "app/schema.py"
+      ],
+      "tests": [
+        "tests/test_intake.py::IntakeTests.test_three_outcomes_are_classified",
+        "tests/test_intake.py::IntakeTests.test_retry_same_return_does_not_add_a_row",
+        "tests/test_intake.py::IntakeTests.test_duplicate_return_keeps_first_dictionary_version",
+        "tests/test_intake.py::IntakeTests.test_duplicate_ids_within_one_batch_are_rejected",
+        "tests/test_intake.py::IntakeTests.test_invalid_date_and_return_id_are_structural_errors",
+        "tests/test_intake.py::IntakeTests.test_viewer_cannot_read_weekly_report_but_publisher_can",
+        "tests/test_intake.py::IntakeTests.test_concurrent_identical_returns_register_once",
+        "tests/test_intake.py::IntakeTests.test_twelve_thousand_intakes_never_reach_ninety_percent"
+      ]
+    },
+    {
       "name": "领域检索与履约",
       "paths": [
         "app/service.py",
@@ -155,6 +172,18 @@
     {
       "risk": "游标翻页期间的新变化打乱当前批次复核",
       "test": "tests/test_deltas.py::DeltaTests.test_page_bounds_do_not_move_with_new_writes"
+    },
+    {
+      "risk": "把包装追问当成已识别会让覆盖率虚高到九成、仓库却收到无法入库的包裹",
+      "test": "tests/test_intake.py::IntakeTests.test_twelve_thousand_intakes_never_reach_ninety_percent"
+    },
+    {
+      "risk": "同一退货单重试或词典换版被重复计数、改写首次版本归因",
+      "test": "tests/test_intake.py::IntakeTests.test_duplicate_return_keeps_first_dictionary_version"
+    },
+    {
+      "risk": "发布失败却切换了在线代次或丢掉旧词典",
+      "test": "tests/test_policy.py::PolicyTests.test_failed_publish_keeps_old_generation_and_dictionary"
     }
   ]
 }

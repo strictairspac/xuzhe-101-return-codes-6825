@@ -55,6 +55,12 @@ def dispatch_get(service, actor, path, query):
         return {"events": service.events(actor, query_integer(query, "after", 0))}
     if path == "/v1/measurements":
         return service.measurements(actor, query_integer(query, "generation"))
+    if path == "/v1/weekly-report":
+        week = query.get("week")
+        if not week:
+            raise BusinessError("week is required, e.g. 2026-W49")
+        generation = query_integer(query, "generation", optional=True)
+        return service.weekly_report(actor, week, generation)
     raise Missing("No such endpoint")
 
 
@@ -65,6 +71,8 @@ def dispatch_post(service, actor, path, payload, key):
         return service.preview(actor, payload)
     if path == "/v1/feedback":
         return service.add_feedback(actor, payload)
+    if path == "/v1/intake":
+        return service.register_intake(actor, payload.get("intakes"))
     commands = {"ingest", "stage", "publish", "rollback", "operate"}
     prefix = "/v1/"
     if path.startswith(prefix) and path[len(prefix):] in commands:

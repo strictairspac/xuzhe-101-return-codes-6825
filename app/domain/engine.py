@@ -1,7 +1,32 @@
-from collections import defaultdict
+from collections import OrderedDict, defaultdict
 from dataclasses import asdict
+from threading import Lock
+
+from app.jsoncodec import digest
 
 from .terms import extract, normalized
+
+# 已发布快照不可变，可按其内容指纹复用倒排，避免每条查询都重建全量索引。
+# 容量封顶保证词典反复发布时缓存不会无限增长（满足峰值内存上限要求）。
+_INDEX_CACHE_LIMIT = 8
+_index_cache = OrderedDict()
+_index_lock = Lock()
+
+
+def cached_term_index(records, cache_key=None):
+    key = cache_key if cache_key is not None else digest(records)
+    with _index_lock:
+        cached = _index_cache.get(key)
+        if cached is not None:
+            _index_cache.move_to_end(key)
+            return cached
+    terms, skipped = term_index(records)
+    with _index_lock:
+        _index_cache[key] = (terms, skipped)
+        _index_cache.move_to_end(key)
+        while len(_index_cache) > _INDEX_CACHE_LIMIT:
+            _index_cache.popitem(last=False)
+    return terms, skipped
 
 
 def term_index(records):
@@ -21,7 +46,7 @@ def term_index(records):
     return terms, skipped
 
 
-def evaluate(query, records, policy, context):
+def evaluate(query, records, policy, context, cache_key=None):
     channel = query.get("channel", "web")
     if channel not in policy["channels"]:
         raise ValueError("未知退货渠道")
@@ -31,8 +56,9 @@ def evaluate(query, records, policy, context):
     sealed = query.get("sealed")
     if sealed is not None and type(sealed) is not bool:
         raise ValueError("包装状态须是布尔值")
-    terms, skipped = term_index(records)
-    hits = extract(text, channel, policy, terms)
+    terms, skipped = cached_term_index(records, cache_key)
+    hits = extract(text, channel, policy, terms,
+                   cache_key=(cache_key, digest(policy), channel) if cache_key is not None else None)
     matching = defaultdict(list)
     candidates = {}
     pending = set()
